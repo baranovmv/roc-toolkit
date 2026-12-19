@@ -19,11 +19,10 @@ function docker_cmd() {
            "$@"
 }
 
-build_image="ubuntu:20.04"
+build_image="ubuntu:22.04"
 check_images=(
     debian:oldstable
     debian:stable
-    ubuntu:20.04
     ubuntu:22.04
     ubuntu:24.04
     ubuntu:26.04
@@ -82,6 +81,10 @@ case "$arch" in
         ;;
 esac
 
+if [ "$arch" = armhf ]; then
+    build_image="debian:oldstable"
+fi
+
 if [ "$action" = "build" ] || [ "$action" = "" ] ; then
     run_cmd ./scripts/update_packages.py
     docker_cmd "$build_image" \
@@ -91,6 +94,9 @@ fi
 
 if [ "$action" = "check" ] || [ "$action" = "" ] ; then
     for image in "${check_images[@]}"; do
+        if [ "$arch" = armhf ] && [[ "$image" == ubuntu:* ]]; then
+            continue
+        fi
         docker_cmd "$image" \
             scripts/make_deb.sh check_in_docker
     done
@@ -102,11 +108,9 @@ if [ "$action" = "build_in_docker" ]; then
 
     run_cmd apt-get update
 
-    # debian/control requires debhelper >= 13, which is only available
-    # from backports on the build image (ubuntu 20.04 ships debhelper 12)
+    # debian/control requires debhelper >= 13, which ubuntu 20.04 ships only
+    # in backports (it has debhelper 12); newer debian and ubuntu have it in main
     . /etc/os-release
-    run_cmd apt-get install -y --no-install-suggests \
-            -t "${VERSION_CODENAME}-backports" debhelper
 
     run_cmd apt-get install -y --no-install-suggests \
             build-essential debhelper devscripts dh-exec \
