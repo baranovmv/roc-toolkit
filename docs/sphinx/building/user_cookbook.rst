@@ -15,7 +15,10 @@ Download debian packages from `latest release <https://github.com/roc-streaming/
 
 .. code::
 
-    $ sudo apt install ./roc_*.deb ./libroc_*.deb ./libroc-dev_*.deb
+    $ arch=$(dpkg --print-architecture)
+    $ sudo apt install ./roc_*_${arch}.deb ./libroc_*_${arch}.deb ./libroc-dev_*_${arch}.deb
+
+Packages are provided for amd64, arm64, and armhf (ARMv7, e.g. BeagleBone Black or Raspberry Pi 2 and newer running 32-bit OS). ARMv6 boards, like Raspberry Pi Zero and Raspberry Pi 1, are not covered; build from source for them (see :ref:`cross-compiling instructions <armv6-linux-gnueabihf>`). The same packages work on all supported Debian and Ubuntu releases (they are tested on Debian 12 and 13, and Ubuntu 20.04, 22.04, 24.04, and 26.04).
 
 Or install from package manager:
 

@@ -13,29 +13,71 @@ function run_cmd() {
 
 function docker_cmd() {
     run_cmd docker run --rm -t --pull always \
+           --platform "$docker_platform" \
            -w "$(pwd)" \
            -v "$(pwd):$(pwd)" \
            "$@"
 }
 
-build_image="debian:bullseye"
+build_image="ubuntu:20.04"
 check_images=(
     debian:oldstable
     debian:stable
     ubuntu:20.04
     ubuntu:22.04
+    ubuntu:24.04
+    ubuntu:26.04
     ubuntu:latest
 )
 
 cd "$(dirname "$0")/.."
 
 action="${1:-}"
+arch="${2:-}"
+
+usage="usage: $0 [build|check] [amd64|arm64|armhf]"
 
 case "$action" in
     ""|build|check|build_in_docker|check_in_docker)
         ;;
     *)
-        echo "usage: $0 [build|check]" 1>&2
+        echo "$usage" 1>&2
+        exit 1
+        ;;
+esac
+
+if [ -z "$arch" ]; then
+    case "$(uname -m)" in
+        x86_64)
+            arch=amd64
+            ;;
+        aarch64|arm64)
+            arch=arm64
+            ;;
+        armv7l)
+            arch=armhf
+            ;;
+        *)
+            echo "unsupported host architecture, specify one explicitly" 1>&2
+            echo "$usage" 1>&2
+            exit 1
+            ;;
+    esac
+fi
+
+# Non-native architectures are run via qemu-user (binfmt_misc must be set up).
+case "$arch" in
+    amd64)
+        docker_platform="linux/amd64"
+        ;;
+    arm64)
+        docker_platform="linux/arm64"
+        ;;
+    armhf)
+        docker_platform="linux/arm/v7"
+        ;;
+    *)
+        echo "$usage" 1>&2
         exit 1
         ;;
 esac
@@ -59,6 +101,13 @@ if [ "$action" = "build_in_docker" ]; then
     export DEBIAN_FRONTEND=noninteractive
 
     run_cmd apt-get update
+
+    # debian/control requires debhelper >= 13, which is only available
+    # from backports on the build image (ubuntu 20.04 ships debhelper 12)
+    . /etc/os-release
+    run_cmd apt-get install -y --no-install-suggests \
+            -t "${VERSION_CODENAME}-backports" debhelper
+
     run_cmd apt-get install -y --no-install-suggests \
             build-essential debhelper devscripts dh-exec \
             $(grep -Po '(?<=Build-Depends:).*' debian/control \
@@ -69,7 +118,7 @@ if [ "$action" = "build_in_docker" ]; then
     run_cmd dpkg-buildpackage -b -rfakeroot -us -uc
 
     run_cmd mkdir -p dist
-    run_cmd rm -f dist/*.deb
+    run_cmd rm -f dist/*_"$(dpkg --print-architecture)".deb
 
     run_cmd mv ../*.deb dist
     run_cmd rm -f dist/*-dbgsym_*.deb
@@ -82,10 +131,12 @@ if [ "$action" = "check_in_docker" ]; then
 
     run_cmd apt-get update
 
+    deb_arch="$(dpkg --print-architecture)"
+
     run_cmd apt install -y --no-install-suggests \
-        ./dist/libroc-dev_*_amd64.deb \
-        ./dist/libroc_*_amd64.deb \
-        ./dist/roc_*_amd64.deb
+        ./dist/libroc-dev_*_"${deb_arch}".deb \
+        ./dist/libroc_*_"${deb_arch}".deb \
+        ./dist/roc_*_"${deb_arch}".deb
 
     run_cmd dpkg -L libroc-dev libroc roc
 
