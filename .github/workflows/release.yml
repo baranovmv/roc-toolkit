@@ -53,17 +53,21 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - arch: amd64
+          - target: amd64
             runner: ubuntu-26.04
 
-          - arch: arm64
+          - target: arm64
             runner: ubuntu-26.04-arm
 
-          # 32-bit ARM is built under qemu-user (hosted ARM runners can't run AArch32)
-          - arch: armhf
+          # 32-bit ARM is built under qemu-user (hosted ARM runners can't run AArch32).
+          # Debian 12 and 13 need separate packages because of the time_t ABI change.
+          - target: armhf-bookworm
             runner: ubuntu-26.04
 
-    name: package/${{ matrix.arch }}
+          - target: armhf-trixie
+            runner: ubuntu-26.04
+
+    name: package/${{ matrix.target }}
     steps:
     - name: Checkout
       uses: actions/checkout@v7
@@ -72,21 +76,21 @@ jobs:
         fetch-depth: 0
 
     - name: Set up QEMU
-      if: matrix.arch == 'armhf'
+      if: startsWith(matrix.target, 'armhf')
       uses: docker/setup-qemu-action@v4
       with:
         platforms: arm
 
     - name: Build deb packages
-      run: scripts/make_deb.sh build ${{ matrix.arch }}
+      run: scripts/make_deb.sh build ${{ matrix.target }}
 
     - name: Check deb packages
-      run: scripts/make_deb.sh check ${{ matrix.arch }}
+      run: scripts/make_deb.sh check ${{ matrix.target }}
 
     - name: Upload deb packages
       uses: actions/upload-artifact@v7
       with:
-        name: deb-${{ matrix.arch }}
+        name: deb-${{ matrix.target }}
         path: dist/*.deb
         if-no-files-found: error
 

@@ -14,6 +14,7 @@ function run_cmd() {
 function docker_cmd() {
     run_cmd docker run --rm -t --pull always \
            --platform "$docker_platform" \
+           -e "DEB_VERSION_SUFFIX=$deb_version_suffix" \
            -w "$(pwd)" \
            -v "$(pwd):$(pwd)" \
            "$@"
@@ -28,13 +29,14 @@ check_images=(
     ubuntu:26.04
     ubuntu:latest
 )
+deb_version_suffix=""
 
 cd "$(dirname "$0")/.."
 
 action="${1:-}"
-arch="${2:-}"
+target="${2:-}"
 
-usage="usage: $0 [build|check] [amd64|arm64|armhf]"
+usage="usage: $0 [build|check] [amd64|arm64|armhf-bookworm|armhf-trixie]"
 
 case "$action" in
     ""|build|check|build_in_docker|check_in_docker)
@@ -45,44 +47,48 @@ case "$action" in
         ;;
 esac
 
-if [ -z "$arch" ]; then
-    case "$(uname -m)" in
-        x86_64)
-            arch=amd64
+if [ "$action" != build_in_docker ] && [ "$action" != check_in_docker ]; then
+    if [ -z "$target" ]; then
+        case "$(uname -m)" in
+            x86_64)
+                target=amd64
+                ;;
+            aarch64|arm64)
+                target=arm64
+                ;;
+            *)
+                echo "unsupported host architecture, specify target explicitly" 1>&2
+                echo "$usage" 1>&2
+                exit 1
+                ;;
+        esac
+    fi
+
+    # Non-native architectures are run via qemu-user (binfmt_misc must be set up).
+    case "$target" in
+        amd64)
+            docker_platform="linux/amd64"
             ;;
-        aarch64|arm64)
-            arch=arm64
+        arm64)
+            docker_platform="linux/arm64"
             ;;
-        armv7l)
-            arch=armhf
+        armhf-bookworm)
+            docker_platform="linux/arm/v7"
+            build_image="debian:bookworm"
+            check_images=(debian:bookworm)
+            deb_version_suffix="+deb12"
+            ;;
+        armhf-trixie)
+            docker_platform="linux/arm/v7"
+            build_image="debian:trixie"
+            check_images=(debian:trixie)
+            deb_version_suffix="+deb13"
             ;;
         *)
-            echo "unsupported host architecture, specify one explicitly" 1>&2
             echo "$usage" 1>&2
             exit 1
             ;;
     esac
-fi
-
-# Non-native architectures are run via qemu-user (binfmt_misc must be set up).
-case "$arch" in
-    amd64)
-        docker_platform="linux/amd64"
-        ;;
-    arm64)
-        docker_platform="linux/arm64"
-        ;;
-    armhf)
-        docker_platform="linux/arm/v7"
-        ;;
-    *)
-        echo "$usage" 1>&2
-        exit 1
-        ;;
-esac
-
-if [ "$arch" = armhf ]; then
-    build_image="debian:oldstable"
 fi
 
 if [ "$action" = "build" ] || [ "$action" = "" ] ; then
@@ -94,9 +100,6 @@ fi
 
 if [ "$action" = "check" ] || [ "$action" = "" ] ; then
     for image in "${check_images[@]}"; do
-        if [ "$arch" = armhf ] && [[ "$image" == ubuntu:* ]]; then
-            continue
-        fi
         docker_cmd "$image" \
             scripts/make_deb.sh check_in_docker
     done
@@ -119,10 +122,21 @@ if [ "$action" = "build_in_docker" ]; then
 
     run_cmd apt-get clean
 
+    # inside docker, suffix comes from the environment; it's applied to a temporary
+    # copy of changelog version, so that the working tree is left intact
+    deb_version_suffix="${DEB_VERSION_SUFFIX:-}"
+
+    if [ -n "$deb_version_suffix" ]; then
+        run_cmd cp debian/changelog /tmp/changelog.orig
+        trap 'cp /tmp/changelog.orig debian/changelog' EXIT
+        run_cmd sed -i "1s/^\(roc-toolkit ([^)]*\))/\1${deb_version_suffix})/" \
+                debian/changelog
+    fi
+
     run_cmd dpkg-buildpackage -b -rfakeroot -us -uc
 
     run_cmd mkdir -p dist
-    run_cmd rm -f dist/*_"$(dpkg --print-architecture)".deb
+    run_cmd rm -f dist/*"${deb_version_suffix}"_"$(dpkg --print-architecture)".deb
 
     run_cmd mv ../*.deb dist
     run_cmd rm -f dist/*-dbgsym_*.deb
@@ -136,11 +150,12 @@ if [ "$action" = "check_in_docker" ]; then
     run_cmd apt-get update
 
     deb_arch="$(dpkg --print-architecture)"
+    deb_version_suffix="${DEB_VERSION_SUFFIX:-}"
 
     run_cmd apt install -y --no-install-suggests \
-        ./dist/libroc-dev_*_"${deb_arch}".deb \
-        ./dist/libroc_*_"${deb_arch}".deb \
-        ./dist/roc_*_"${deb_arch}".deb
+        ./dist/libroc-dev_*"${deb_version_suffix}"_"${deb_arch}".deb \
+        ./dist/libroc_*"${deb_version_suffix}"_"${deb_arch}".deb \
+        ./dist/roc_*"${deb_version_suffix}"_"${deb_arch}".deb
 
     run_cmd dpkg -L libroc-dev libroc roc
 
