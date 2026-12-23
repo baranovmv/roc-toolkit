@@ -40,9 +40,6 @@ roc-toolkit (0.4.0) unstable; urgency=low
     * add `roc_receiver_decoder_pop_feedback_packet()`
   * rename `roc_version_get()` to `roc_version_load()`
 
-  [ Bindings ]
-  * `generate_bindings.py` moved to separate repo (bindgen)
-
   [ Command-line tools ]
   * rework latency configuration:
     * rename `--sess-latency` to `--target-latency`
@@ -55,9 +52,6 @@ roc-toolkit (0.4.0) unstable; urgency=low
     * `--frame-limit` to `--max-frame-size`
   * support floats for sizes and durations (gh-654)
   * support `NO_COLOR` and `FORCE_COLOR` environment variables (gh-564)
-
-  [ Applications ]
-  * first release of virtual audio device for macOS (roc-vad)
 
   [ Bug fixes ]
   * fix routing of FEC packets in encoder/decoder API (`roc_sender_encoder` and
@@ -194,9 +188,6 @@ roc-toolkit (0.3.0) unstable; urgency=low
     `ROC_CLOCK_SOURCE_EXTERNAL` / `ROC_CLOCK_SOURCE_INTERNAL`
   * add `ROC_RESAMPLER_BACKEND_SPEEXDEC` backend
   * add `ROC_VERSION` and `ROC_VERSION_CODE()`
-
-  [ Bindings ]
-  * add script for generating enums in bindings repos (java, go)
 
   [ Command-line tools ]
   * replace `--min-latency` + `--max-latency` with `--latency-tolerance`
@@ -386,19 +377,11 @@ roc-toolkit (0.2.0) unstable; urgency=low
   * add `roc_clock_source`
   * add `roc_version` and friends
 
-  [ Bindings ]
-  * add Go bindings (roc-go)
-  * add Java bindings (roc-java)
-
   [ Command-line tools ]
   * use URIs to identify audio devices and endpoints
   * add `--backup` option to `roc-recv`
   * replace `--frame-size` with `--frame-length` and `--frame-limit`
   * remove `--resampler-interp` and `--resampler-window`
-
-  [ Applications ]
-  * move PulseAudio modules to roc-pulse repo
-  * add roc-droid Android app
 
   [ Bug fixes ]
   * fix race in PRNG
@@ -604,10 +587,6 @@ roc-toolkit (0.1.0) unstable; urgency=low
 
   [ Command-line tools ]
   * initial version of command-line tools (roc-send, roc-recv, roc-conv)
-
-  [ Applications ]
-  * initial version of PulseAudio transport (module-roc-sink, module-roc-sink-
-    input)
 
   [ Portability ]
   * GNU/Linux support
